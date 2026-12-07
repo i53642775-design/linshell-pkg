@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+
+CMD="$1"
+shift || true
+
+install_cloudflared() {
+    echo "[*] Detecting system architecture..."
+    ARCH=$(uname -m)
+    case "$ARCH" in
+        aarch64|arm64) CF_ARCH="arm64" ;;
+        x86_64|amd64)  CF_ARCH="amd64" ;;
+        armv7l|armhf)  CF_ARCH="arm" ;;
+        *) echo "[!] Unsupported architecture: $ARCH"; exit 1 ;;
+    esac
+
+    URL="https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${CF_ARCH}"
+    echo "[*] Downloading cloudflared ($CF_ARCH) from official release..."
+    if command -v curl >/dev/null 2>&1; then
+        sudo curl -L "$URL" -o /usr/local/bin/cloudflared
+    elif command -v wget >/dev/null 2>&1; then
+        sudo wget -O /usr/local/bin/cloudflared "$URL"
+    else
+        echo "[!] curl ya wget nahi mila, pehle curl install kar raha hun..."
+        sudo apt update && sudo apt install -y curl
+        sudo curl -L "$URL" -o /usr/local/bin/cloudflared
+    fi
+
+    sudo chmod +x /usr/local/bin/cloudflared
+    echo "[+] cloudflared successfully installed!"
+    cloudflared --version
+}
+
+case "$CMD" in
+    update)
+        sudo apt update
+        ;;
+    upgrade)
+        sudo apt update && sudo apt upgrade -y
+        ;;
+    install|in|i)
+        if [ $# -eq 0 ]; then
+            echo "Usage: pkg install <package_name>"
+            exit 1
+        fi
+        for PKG in "$@"; do
+            if [ "$PKG" = "cloudflared" ]; then
+                install_cloudflared
+            else
+                sudo apt install -y "$PKG"
+            fi
+        done
+        ;;
+    remove|uninstall|rm)
+        if [ $# -eq 0 ]; then
+            echo "Usage: pkg uninstall <package_name>"
+            exit 1
+        fi
+        for PKG in "$@"; do
+            if [ "$PKG" = "cloudflared" ]; then
+                sudo rm -f /usr/local/bin/cloudflared
+                echo "[+] cloudflared removed."
+            else
+                sudo apt remove -y "$PKG"
+            fi
+        done
+        ;;
+    reinstall)
+        for PKG in "$@"; do
+            if [ "$PKG" = "cloudflared" ]; then
+                install_cloudflared
+            else
+                sudo apt install --reinstall -y "$PKG"
+            fi
+        done
+        ;;
+    search|se)
+        if [ "$1" = "cloudflared" ]; then
+            echo "cloudflared - Cloudflare Tunnel client (Custom Official Release)"
+        fi
+        apt-cache search "$@"
+        ;;
+    list-installed)
+        dpkg --get-selections | grep -v deinstall
+        [ -f /usr/local/bin/cloudflared ] && echo -e "cloudflared\t\t\t\t\tinstall (custom)"
+        ;;
+    *)
+        echo "Custom PKG Wrapper for LinShell (Debian)"
+        echo "Commands:"
+        echo "  pkg update"
+        echo "  pkg upgrade"
+        echo "  pkg install <package>"
+        echo "  pkg uninstall <package>"
+        echo "  pkg reinstall <package>"
+        echo "  pkg search <query>"
+        echo "  pkg list-installed"
+        ;;
+esac
